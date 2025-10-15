@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>TW Pride • 名單雲端管理（讀取 + 上傳）</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<style>
+  :root{
+    --bg:#0b0c10; --card:#11131a; --ink:#e8ecf1; --muted:#9aa4af; --border:#232635;
+    --accent1:#5eead4; --accent2:#60a5fa;
+    --good:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",ui-sans-serif,system-ui;
+    color:var(--ink); background:
+      radial-gradient(1200px 800px at 20% -10%, rgba(94,234,212,.08), transparent),
+      radial-gradient(900px 600px at 120% 10%, rgba(96,165,250,.08), transparent),
+      var(--bg);
+  }
+  .wrap{max-width:980px; margin:28px auto 80px; padding:0 14px}
+  .title{font-size:24px; font-weight:800; letter-spacing:.3px; margin-bottom:4px}
+  .sub{color:var(--muted); font-size:13px; margin-bottom:14px}
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:16px; padding:14px; box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.04);
+  }
+  .row{display:grid; grid-template-columns: 1fr 1fr; gap:12px}
+  .row-3{display:grid; grid-template-columns: 1.1fr 1fr auto; gap:10px; align-items:end}
+  .rainbow-line{
+    height:2px; border-radius:999px; margin:10px 0 14px;
+    background:linear-gradient(90deg,#ff6b6b,#ffd166,#06d6a0,#118ab2,#9b5de5);
+    box-shadow:0 0 10px rgba(255,255,255,.06);
+  }
+  label{font-size:12px; color:var(--muted); display:block; margin-bottom:6px}
+  input[type="file"], input[type="text"], button{
+    width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--border);
+    background:#0f1117; color:var(--ink); outline:none; font-size:14px;
+  }
+  button{
+    cursor:pointer; border:none;
+    background:linear-gradient(90deg,var(--accent1),var(--accent2));
+    color:#0b0c10; font-weight:900; letter-spacing:.3px;
+    box-shadow:0 6px 18px rgba(96,165,250,.25);
+  }
+  .btn-ghost{background:#0f1117; color:var(--ink); border:1px solid var(--border); box-shadow:none}
+  .stat{display:flex; gap:10px; flex-wrap:wrap; margin-top:8px}
+  .chip{font-size:12px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); background:#0f1117}
+  .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .grid{margin-top:10px; border:1px solid var(--border); border-radius:12px; overflow:hidden}
+  .thead, .rowi{display:grid; grid-template-columns: 0.9fr 1fr 1fr 0.9fr 1fr 0.8fr; gap:8px; align-items:center}
+  .thead{background:#0f1117; font-size:12px; color:var(--muted); padding:8px 10px}
+  .rowi{padding:8px 10px; border-top:1px solid var(--border); font-size:13px}
+  .muted{color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,"Liberation Mono","Courier New",monospace}
+  .hint{font-size:12px; color:var(--muted); margin-top:6px}
+  .toast{
+    position:fixed; left:50%; bottom:16px; transform:translateX(-50%);
+    background:#11131a; color:#fff; border:1px solid var(--border); border-radius:12px;
+    padding:10px 14px; font-size:13px; opacity:0; transition:.25s; z-index:50
+  }
+  .toast.show{opacity:1}
+  @media (max-width:900px){ .row-3{grid-template-columns:1fr} .thead,.rowi{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="title">TW Pride • 名單雲端管理</div>
+  <div class="sub">開頁自動讀取雲端名單；管理者可上傳 .xlsx 覆蓋名單（需密碼）。</div>
+
+  <div class="card">
+    <div class="row-3">
+      <div>
+        <label>目前雲端名單狀態（自動讀取）</label>
+        <button id="btnRefresh">重新抓取 / Refresh</button>
+      </div>
+      <div>
+        <label>上傳 .xlsx（管理者）</label>
+        <input id="fileXlsx" type="file" accept=".xlsx" />
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button id="btnUpload" class="btn-ghost">上傳至雲端 / Upload</button>
+      </div>
+    </div>
+
+    <div class="rainbow-line"></div>
+
+    <div class="stat" id="stats">
+      <span class="chip">Total：<b id="statTotal">—</b></span>
+      <span class="chip">Leaders：<b id="statLeaders">—</b></span>
+      <span class="chip">Pending：<b id="statPending" class="warn">—</b></span>
+      <span class="chip">Source：<span id="statSource" class="muted">—</span></span>
+    </div>
+
+    <div class="hint">預覽前 20 筆（item / number / country / name / ig / leader）</div>
+    <div class="grid" id="previewGrid" style="display:none">
+      <div class="thead">
+        <div>item</div><div>number</div><div>country</div><div>name</div><div>ig</div><div>leader</div>
+      </div>
+      <div id="previewBody"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- SheetJS 解析 Excel -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.20.1/dist/xlsx.full.min.js"></script>
+<script>
+/* ====== 設定 ====== */
+const GAS_URL   = 'https://script.google.com/macros/s/AKfycbz89dtHVetIId4-CVUm1bU5KnVDd7AN4GLNu8gugaaP6sNkw-Ms5sZ1QV8b4wOG4uOmYw/exec';
+const ADMIN_PWD = '0714'; // 不顯示在畫面上
+
+/* ====== 工具 ====== */
+const $ = (id)=>document.getElementById(id);
+const toast = (msg)=>{ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1400); };
+const normKey = (s)=> String(s||'').trim().toLowerCase();
+
+/* 欄位標準化：支援輕微變化的表頭 */
+const canonicalKeys = ['item','number','country','flag','name','ig','leader','link','status','qrcode','notes','updatedat'];
+const headerAliasMap = {
+  'item':'item','品項':'item',
+  'number':'number','no':'number','編號':'number',
+  'country':'country','國家':'country',
+  'flag':'flag','國旗':'flag','emoji':'flag',
+  'name':'name','姓名':'name',
+  'ig':'ig','instagram':'ig','ig id':'ig',
+  'leader':'leader','桌長':'leader',
+  'link':'link','url':'link',
+  'status':'status','狀態':'status',
+  'qrcode':'qrcode','qr':'qrcode','qr code':'qrcode',
+  'notes':'notes','備註':'notes',
+  'updatedat':'updatedat','updated_at':'updatedat','更新時間':'updatedat'
+};
+function mapHeaderToCanonical(headers){
+  return headers.map(h=>{
+    const k=normKey(h).replace(/\s+/g,'');
+    return headerAliasMap[k] || headerAliasMap[normKey(h)] || normKey(h);
+  });
+}
+function normalizeRow(row, keyMap){
+  const out = {};
+  keyMap.forEach((ck, i)=>{
+    if(!ck) return;
+    out[ck] = row[i] ?? row[ck] ?? '';
+  });
+  // 預設值補齊
+  out.item      = String(out.item||'').trim();
+  out.number    = String(out.number||'').trim();
+  out.country   = String(out.country||'').trim();
+  out.flag      = String(out.flag||'').trim();
+  out.name      = String(out.name||'').trim();
+  out.ig        = String(out.ig||'').trim();
+  out.leader    = String(out.leader||'').trim();
+  out.link      = String(out.link||'').trim();
+  out.status    = (String(out.status||'pending').trim().toLowerCase())||'pending';
+  out.qrcode    = String(out.qrcode||'').trim();
+  out.notes     = String(out.notes||'').trim();
+  out.updatedat = String(out.updatedat||'').trim();
+  return out;
+}
+
+/* ====== DOM ====== */
+const el = {
+  btnRefresh: $('btnRefresh'),
+  fileXlsx: $('fileXlsx'),
+  btnUpload: $('btnUpload'),
+  statTotal: $('statTotal'),
+  statLeaders: $('statLeaders'),
+  statPending: $('statPending'),
+  statSource: $('statSource'),
+  previewGrid: $('previewGrid'),
+  previewBody: $('previewBody'),
+};
+
+/* ====== 讀取雲端名單 ====== */
+async function fetchRoster(){
+  el.btnRefresh.disabled = true;
+  el.statSource.textContent = 'loading…';
+  try{
+    const res = await fetch(GAS_URL + '?mode=roster', {method:'GET', mode:'cors', cache:'no-store'});
+    const data = await res.json();
+    if(!data || !data.ok){ throw new Error('讀取失敗'); }
+    const rows = data.rows || [];
+    el.statTotal.textContent   = data.counts?.total ?? rows.length ?? 0;
+    el.statLeaders.textContent = data.counts?.leaders ?? '—';
+    el.statPending.textContent = data.counts?.pending ?? '—';
+    el.statSource.textContent  = 'GAS / roster';
+    renderPreview(rows.slice(0,20));
+    toast('雲端名單已載入');
+  }catch(err){
+    console.error(err);
+    el.statSource.textContent = 'error';
+    toast('讀取雲端名單失敗');
+  }finally{
+    el.btnRefresh.disabled = false;
+  }
+}
+function renderPreview(rows){
+  el.previewBody.innerHTML = '';
+  el.previewGrid.style.display = rows.length ? 'block' : 'none';
+  for(const r of rows){
+    const div = document.createElement('div');
+    div.className = 'rowi';
+    div.innerHTML = `
+      <div class="mono">${escapeHtml(r.item||'')}</div>
+      <div class="mono">${escapeHtml(r.number||'')}</div>
+      <div>${escapeHtml(r.country||'')}</div>
+      <div>${escapeHtml(r.name||'')}</div>
+      <div class="mono">${escapeHtml(r.ig||'')}</div>
+      <div>${escapeHtml(r.leader||'')}</div>
+    `;
+    el.previewBody.appendChild(div);
+  }
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[c]))}
+
+/* ====== 上傳 .xlsx → 送到 GAS ====== */
+let parsedRows = []; // 暫存剛剛選取的 Excel 內容（標準化後）
+el.fileXlsx.addEventListener('change', handleFileSelected);
+
+async function handleFileSelected(e){
+  const f = e.target.files?.[0];
+  if(!f){ parsedRows=[]; return; }
+  try{
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const wb  = XLSX.read(buf, {type:'array'});
+    const sn  = wb.SheetNames[0];
+    const ws  = wb.Sheets[sn];
+    // 以 SheetJS 取陣列（包含表頭）
+    const aoa = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+    if(!aoa.length){ throw new Error('空工作表'); }
+    const rawHeader = aoa[0].map(String);
+    const keyMap = mapHeaderToCanonical(rawHeader);
+    // 檢查必要欄位
+    const must = ['item','number','country','flag','name','ig','leader','link','status','qrcode','notes','updatedat'];
+    const missing = must.filter(k=>!keyMap.includes(k));
+    if(missing.length){
+      toast('表頭缺少欄位：' + missing.join(', '));
+      parsedRows = [];
+      return;
+    }
+    // 轉為標準 rows
+    parsedRows = aoa.slice(1).map(row => normalizeRow(row, keyMap))
+      .filter(r => r.item || r.name || r.ig); // 過濾空行
+    renderPreview(parsedRows.slice(0,20));
+    el.statSource.textContent = 'local .xlsx（尚未上傳）';
+    el.statTotal.textContent = parsedRows.length;
+    toast(`解析完成：${parsedRows.length} 筆（尚未上傳）`);
+  }catch(err){
+    console.error(err);
+    parsedRows = [];
+    toast('解析 .xlsx 失敗，請確認格式');
+  }
+}
+
+el.btnUpload.addEventListener('click', async ()=>{
+  if(!parsedRows.length){ toast('尚未選擇或解析名單'); return; }
+  el.btnUpload.disabled = true;
+  el.btnUpload.textContent = '上傳中…';
+  try{
+    const res = await fetch(GAS_URL, {
+      method:'POST', mode:'cors', cache:'no-store',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'uploadRoster', password: ADMIN_PWD, rows: parsedRows })
+    });
+    const data = await res.json();
+    if(!data || !data.ok){ throw new Error('回應不正確'); }
+    toast(`上傳成功：更新 ${data.updated||0} 筆`);
+    // 上傳成功後重新抓取雲端版本
+    await fetchRoster();
+  }catch(err){
+    console.error(err);
+    toast('上傳失敗：請檢查後端權限或密碼');
+  }finally{
+    el.btnUpload.disabled = false;
+    el.btnUpload.textContent = '上傳至雲端 / Upload';
+  }
+});
+
+/* ====== 事件 & 啟動 ====== */
+$('btnRefresh').addEventListener('click', fetchRoster);
+fetchRoster();
+</script>
+</body>
+</html>
